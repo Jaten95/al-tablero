@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Board } from './Board';
 import { BOARD, GOAL_INDEX, positionLabel } from './board';
+import { CardDraw } from './CardDraw';
 import { Die, rollDie } from './Dice';
-import { SUBJECT_BY_ID } from './subjects';
+import { getQuestions, type Question } from './questions';
+import { shuffle } from './random';
+import { SUBJECT_BY_ID, type SubjectId } from './subjects';
 import { initial, tokenColor } from './tokens';
 import type { GameSetup } from './types';
 
@@ -31,7 +34,19 @@ export function Game({ setup, onExit }: GameProps) {
   const [dice, setDice] = useState<number[]>(() => Array.from({ length: diceCount }, () => 1));
   const [message, setMessage] = useState(`Empieza ${players[0].name}.`);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [question, setQuestion] = useState<Question | null>(null);
   const alive = useRef(true);
+  // Un mazo por materia: no se repite una pregunta hasta que se acaben todas.
+  const decks = useRef<Partial<Record<SubjectId, Question[]>>>({});
+
+  function drawQuestion(subject: SubjectId): Question | null {
+    let deck = decks.current[subject];
+    if (!deck || deck.length === 0) {
+      deck = shuffle(getQuestions(subject, grade));
+      decks.current[subject] = deck;
+    }
+    return deck.pop() ?? null;
+  }
 
   useEffect(() => {
     alive.current = true;
@@ -76,14 +91,27 @@ export function Game({ setup, onExit }: GameProps) {
       setPhase('finished');
       return;
     }
+
+    const tile = BOARD[pos].tile;
+    const drawn = tile.kind === 'subject' ? drawQuestion(tile.subject) : null;
+    if (!drawn) {
+      nextTurn('');
+      return;
+    }
+    setQuestion(drawn);
     setPhase('landed');
   }
 
-  function nextTurn() {
+  function nextTurn(prefix: string) {
     const next = (current + 1) % players.length;
     setCurrent(next);
+    setQuestion(null);
     setPhase('idle');
-    setMessage(`Turno de ${players[next].name}.`);
+    setMessage(`${prefix}Turno de ${players[next].name}.`);
+  }
+
+  function handleAnswered(correct: boolean) {
+    nextTurn(correct ? `${player.name} acertó. ` : `${player.name} no acertó. `);
   }
 
   function playAgain() {
@@ -93,9 +121,6 @@ export function Game({ setup, onExit }: GameProps) {
     setPhase('idle');
     setMessage(`Empieza ${players[0].name}.`);
   }
-
-  const landedTile = BOARD[positions[current]].tile;
-  const landedSubject = landedTile.kind === 'subject' ? SUBJECT_BY_ID[landedTile.subject] : null;
 
   return (
     <main className="game">
@@ -163,27 +188,14 @@ export function Game({ setup, onExit }: GameProps) {
         </aside>
       </div>
 
-      {phase === 'landed' && landedSubject && (
-        <div className="overlay">
-          <div
-            className="dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="landed-title"
-            style={{ borderTop: `10px solid ${landedSubject.color}` }}
-          >
-            <div className="dialog-icon" aria-hidden="true">
-              {landedSubject.icon}
-            </div>
-            <h2 id="landed-title">
-              {player.name} cayó en {landedSubject.name}
-            </h2>
-            <p className="muted">Aquí saldrán las cartas de la materia (paso 3).</p>
-            <button className="btn" type="button" autoFocus onClick={nextTurn}>
-              Siguiente turno
-            </button>
-          </div>
-        </div>
+      {phase === 'landed' && question && (
+        <CardDraw
+          key={question.id}
+          subject={SUBJECT_BY_ID[question.subject]}
+          playerName={player.name}
+          question={question}
+          onFinish={handleAnswered}
+        />
       )}
 
       {phase === 'finished' && (

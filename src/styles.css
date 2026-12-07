@@ -505,10 +505,15 @@ input:focus {
   position: fixed;
   inset: 0;
   z-index: 10;
-  display: grid;
-  place-items: center;
+  display: flex;
   padding: 20px;
+  overflow-y: auto;
   background: rgba(10, 14, 50, 0.6);
+}
+
+/* margin:auto centra cuando cabe y permite scroll desde arriba cuando no cabe. */
+.overlay > * {
+  margin: auto;
 }
 
 .dialog {
@@ -565,6 +570,301 @@ input:focus {
   .token,
   .dialog,
   .die.rolling {
+    animation: none;
+  }
+}
+
+/* ---------- Cartas ---------- */
+
+.overlay-draw {
+  background: rgba(10, 14, 50, 0.78);
+}
+
+.draw {
+  width: 100%;
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.draw-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.25rem;
+}
+
+.draw-hint {
+  margin: 0;
+}
+
+.strip-window {
+  position: relative;
+  width: 100%;
+  padding: 16px 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+}
+
+.strip {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+
+.strip-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 4px solid var(--yellow);
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+.card-back {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 4px solid #fff;
+  border-radius: 14px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.28) 2px, transparent 2.5px);
+  background-size: 14px 14px;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.25);
+}
+
+.card-back-icon {
+  font-size: 42px;
+  line-height: 1;
+}
+
+.card-back-mark {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.card-back.chosen {
+  animation: chosen 0.6s ease-in-out;
+}
+
+@keyframes chosen {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 6px var(--yellow), 0 6px 0 rgba(0, 0, 0, 0.25);
+  }
+}
+
+.qcard-scene {
+  width: 100%;
+  max-width: 460px;
+  perspective: 1200px;
+}
+
+.qcard {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: flip-in 0.8s ease-out both;
+}
+
+@keyframes flip-in {
+  from {
+    transform: rotateY(180deg) scale(0.6);
+  }
+  to {
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+.qcard-face {
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  border: 5px solid #fff;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.qcard-back {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: rotateY(180deg);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.28) 2px, transparent 2.5px);
+  background-size: 16px 16px;
+}
+
+.qcard-back .card-back-icon {
+  font-size: 90px;
+}
+
+.qcard-front {
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.qcard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+.qcard-grade {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #1a1a1a;
+}
+
+.qcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px 20px;
+}
+
+.qcard-type {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #eef0ff;
+  color: #2b3590;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.qcard-prompt {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.qcard-options {
+  display: grid;
+  gap: 8px;
+}
+
+.qopt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid #d5d9f0;
+  border-radius: 12px;
+  background: #f6f7ff;
+  color: #1a1a1a;
+  font-size: 1.05rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.qopt:hover:not(:disabled) {
+  border-color: var(--bg);
+}
+
+.qopt:disabled {
+  cursor: default;
+}
+
+.qopt-letter {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.qopt.right {
+  border-color: #1f9d48;
+  background: #dcf7e5;
+}
+
+.qopt.right .qopt-letter {
+  background: #1f9d48;
+}
+
+.qopt.wrong {
+  border-color: #d62828;
+  background: #fde2e2;
+}
+
+.qopt.wrong .qopt-letter {
+  background: #d62828;
+}
+
+.qcard-answer {
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff6d6;
+  font-size: 1.05rem;
+}
+
+.judge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-weight: 700;
+}
+
+.judge span {
+  margin-right: auto;
+}
+
+.btn-no {
+  background: #d62828;
+  color: #fff;
+}
+
+.result {
+  padding: 10px;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.result.ok {
+  background: #dcf7e5;
+  color: #146c32;
+}
+
+.result.bad {
+  background: #fde2e2;
+  color: #a11d1d;
+}
+
+.btn-next {
+  width: 100%;
+  background: var(--orange);
+  color: #3a1800;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qcard,
+  .card-back.chosen {
     animation: none;
   }
 }
