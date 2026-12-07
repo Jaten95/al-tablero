@@ -17,11 +17,25 @@ const BANKS: Record<Grade, GradeBank> = {
   5: GRADO_5,
 };
 
+/** Id estable a partir del enunciado y la respuesta: no cambia si se reordenan o agregan preguntas. */
+function hash(text: string): string {
+  let h = 5381;
+  for (const ch of text) h = (Math.imul(h, 33) + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return h.toString(36);
+}
+
+const cache = new Map<string, Question[]>();
+
 export function getQuestions(subject: SubjectId, grade: Grade): Question[] {
-  return BANKS[grade][subject].map((data, i) => ({
+  const key = `${grade}-${subject}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const list = BANKS[grade][subject].map((data) => ({
     ...data,
-    id: `g${grade}-${subject}-${i + 1}`,
+    id: `g${grade}-${subject}-${hash(`${data.prompt}|${data.type === 'multiple' ? data.correct : data.answer}`)}`,
     subject,
     grade,
   }));
+  cache.set(key, list);
+  return list;
 }

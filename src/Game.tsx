@@ -4,8 +4,8 @@ import { BOARD, GOAL_INDEX, positionLabel, positionPhrase } from './board';
 import { CardDraw } from './CardDraw';
 import { Die, rollDie } from './Dice';
 import { DiceIcon, ExitIcon, SubjectIcon, TrophyIcon } from './icons';
-import { getQuestions, type Question } from './questions';
-import { shuffle } from './random';
+import type { Question } from './questions';
+import { drawFromDeck } from './questionDeck';
 import { SUBJECTS, SUBJECT_BY_ID, type SubjectId } from './subjects';
 import { initial, tokenColor } from './tokens';
 import { answerTimeLabel, type GameSetup } from './types';
@@ -60,8 +60,6 @@ export function Game({ setup, onExit }: GameProps) {
   const [spotlight, setSpotlight] = useState<SubjectId | null>(null);
   const alive = useRef(true);
   const activeDeckRef = useRef<HTMLButtonElement>(null);
-  // Un mazo por materia: no se repite una pregunta hasta que se acaben todas.
-  const decks = useRef<Partial<Record<SubjectId, Question[]>>>({});
 
   useEffect(() => {
     alive.current = true;
@@ -78,13 +76,9 @@ export function Game({ setup, onExit }: GameProps) {
   const player = players[current];
   const canRollAgain = rollsUsed < MAX_ROLLS_PER_TURN;
 
+  // Mazos sin repetición que se recuerdan entre partidas (ver questionDeck.ts).
   function drawQuestion(subject: SubjectId): Question | null {
-    let deck = decks.current[subject];
-    if (!deck || deck.length === 0) {
-      deck = shuffle(getQuestions(subject, grade));
-      decks.current[subject] = deck;
-    }
-    return deck.pop() ?? null;
+    return drawFromDeck(grade, subject);
   }
 
   function setPosition(pos: number) {
