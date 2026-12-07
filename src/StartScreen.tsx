@@ -3,9 +3,10 @@ import { CloseIcon, PencilIcon, SubjectIcon } from './icons';
 import { SUBJECTS } from './subjects';
 import { initial, tokenColor } from './tokens';
 import {
-  DICE_OPTIONS,
+  ANSWER_TIMES,
   GRADES,
-  type DiceCount,
+  answerTimeLabel,
+  type AnswerTime,
   type GameSetup,
   type Grade,
   type Player,
@@ -25,7 +26,7 @@ export function StartScreen({ onStart }: StartScreenProps) {
   const [draft, setDraft] = useState('');
   const [players, setPlayers] = useState<Player[]>([]);
   const [grade, setGrade] = useState<Grade | null>(null);
-  const [diceCount, setDiceCount] = useState<DiceCount>(1);
+  const [answerTime, setAnswerTime] = useState<AnswerTime>(60);
   const [error, setError] = useState('');
 
   function addPlayer() {
@@ -50,7 +51,7 @@ export function StartScreen({ onStart }: StartScreenProps) {
 
   function handleStart() {
     if (grade === null || players.length < MIN_PLAYERS) return;
-    onStart({ players, grade, diceCount });
+    onStart({ players, grade, answerTime });
   }
 
   const canStart = grade !== null && players.length >= MIN_PLAYERS;
@@ -173,20 +174,20 @@ export function StartScreen({ onStart }: StartScreenProps) {
           </div>
 
           <div className="field">
-            <span className="field-label" id="dice-label">
-              Dados
+            <span className="field-label" id="time-label">
+              Tiempo para responder
             </span>
-            <div className="choices choices-2" role="radiogroup" aria-labelledby="dice-label">
-              {DICE_OPTIONS.map((n) => (
+            <div className="choices choices-4" role="radiogroup" aria-labelledby="time-label">
+              {ANSWER_TIMES.map((t) => (
                 <button
-                  key={n}
+                  key={String(t)}
                   type="button"
                   role="radio"
-                  aria-checked={diceCount === n}
+                  aria-checked={answerTime === t}
                   className="choice"
-                  onClick={() => setDiceCount(n)}
+                  onClick={() => setAnswerTime(t)}
                 >
-                  {n === 1 ? '1 dado' : '2 dados'}
+                  {answerTimeLabel(t)}
                 </button>
               ))}
             </div>

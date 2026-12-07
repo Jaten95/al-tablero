@@ -8,7 +8,7 @@ import { getQuestions, type Question } from './questions';
 import { shuffle } from './random';
 import { SUBJECTS, SUBJECT_BY_ID, type SubjectId } from './subjects';
 import { initial, tokenColor } from './tokens';
-import type { GameSetup } from './types';
+import { answerTimeLabel, type GameSetup } from './types';
 
 /**
  * idle: puede lanzar · rolling/moving: animando · choosing: la luz salta entre mazos (carta final)
@@ -31,6 +31,9 @@ const CHOOSE_STEPS = reduceMotion ? 1 : 14;
 const CHOOSE_FIRST_MS = 70;
 const CHOOSE_LAST_MS = 330;
 
+/** Siempre se juega con un dado. */
+const DICE_COUNT = 1;
+
 /** Lanzamientos por turno, contando el primero. Si acierta puede seguir hasta este máximo. */
 export const MAX_ROLLS_PER_TURN = 3;
 
@@ -40,11 +43,11 @@ interface GameProps {
 }
 
 export function Game({ setup, onExit }: GameProps) {
-  const { players, grade, diceCount } = setup;
+  const { players, grade, answerTime } = setup;
   const [positions, setPositions] = useState<number[]>(() => players.map(() => 0));
   const [current, setCurrent] = useState(0);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [dice, setDice] = useState<number[]>(() => Array.from({ length: diceCount }, () => 1));
+  const [dice, setDice] = useState<number[]>(() => Array.from({ length: DICE_COUNT }, () => 1));
   const [message, setMessage] = useState(`Empieza ${players[0].name}.`);
   const [confirmExit, setConfirmExit] = useState(false);
   const [pickSubject, setPickSubject] = useState<SubjectId | null>(null);
@@ -96,12 +99,12 @@ export function Game({ setup, onExit }: GameProps) {
     setMessage(`${player.name} lanza…`);
 
     for (let f = 0; f < ROLL_FRAMES; f++) {
-      setDice(Array.from({ length: diceCount }, rollDie));
+      setDice(Array.from({ length: DICE_COUNT }, rollDie));
       await sleep(ROLL_FRAME_MS);
       if (!alive.current) return;
     }
 
-    const result = Array.from({ length: diceCount }, rollDie);
+    const result = Array.from({ length: DICE_COUNT }, rollDie);
     const total = result.reduce((a, b) => a + b, 0);
     setDice(result);
     setMessage(`${player.name} sacó ${total}.`);
@@ -224,7 +227,7 @@ export function Game({ setup, onExit }: GameProps) {
     setPickSubject(null);
     setFinalAttempt(false);
     setSpotlight(null);
-    setDice(Array.from({ length: diceCount }, () => 1));
+    setDice(Array.from({ length: DICE_COUNT }, () => 1));
     setPhase('idle');
     setMessage(`Empieza ${players[0].name}.`);
   }
@@ -240,7 +243,7 @@ export function Game({ setup, onExit }: GameProps) {
           ¡Al <mark>Tablero!</mark>
         </h1>
         <span className="badge">Grado {grade}°</span>
-        <span className="badge">{diceCount === 1 ? '1 dado' : '2 dados'}</span>
+        <span className="badge">{answerTime === null ? 'Sin tiempo' : `Tiempo: ${answerTimeLabel(answerTime)}`}</span>
         {confirmExit ? (
           <span className="exit-confirm">
             ¿Salir de la partida?
@@ -308,7 +311,6 @@ export function Game({ setup, onExit }: GameProps) {
             {dice.map((value, i) => (
               <Die key={i} value={value} rolling={phase === 'rolling'} />
             ))}
-            {diceCount > 1 && <span className="dice-total">= {dice.reduce((a, b) => a + b, 0)}</span>}
           </div>
 
           <div className="rolls" aria-label={`Lanzamientos usados: ${rollsUsed} de ${MAX_ROLLS_PER_TURN}`}>
@@ -325,7 +327,7 @@ export function Game({ setup, onExit }: GameProps) {
             onClick={handleRoll}
           >
             <DiceIcon />
-            {rollsUsed > 0 ? 'Lanzar de nuevo' : diceCount === 1 ? 'Lanzar dado' : 'Lanzar dados'}
+            {rollsUsed > 0 ? 'Lanzar de nuevo' : 'Lanzar dado'}
           </button>
         </Board>
 
@@ -371,6 +373,7 @@ export function Game({ setup, onExit }: GameProps) {
           playerColor={tokenColor(current)}
           question={question}
           finalCard={finalAttempt}
+          answerTime={answerTime}
           canRollAgain={canRollAgain}
           returnLabel={positionPhrase(fromPosition)}
           onFinish={handleAnswered}

@@ -403,8 +403,8 @@ mark {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
-.choices-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.choices-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .choice {
@@ -1260,7 +1260,101 @@ mark {
   width: 100%;
 }
 
+/* ---------- Reloj de arena ---------- */
+
+.qcard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.countdown {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 2px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.hourglass {
+  width: 32px;
+  height: 44px;
+}
+
+.hourglass .glass {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.hourglass .frame {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.hourglass .sand {
+  fill: #f2b84b;
+  transition: y 0.2s linear, height 0.2s linear;
+}
+
+.hourglass .stream {
+  stroke: #f2b84b;
+  stroke-width: 2;
+  stroke-dasharray: 2 3;
+  animation: sand-flow 0.5s linear infinite;
+}
+
+.countdown-time {
+  min-width: 3ch;
+  font-family: var(--display);
+  font-size: 30px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown.urgent {
+  border-color: #b3261e;
+  background: #ffe1df;
+  color: #b3261e;
+  animation: urgent-pulse 1s ease-in-out infinite;
+}
+
+.countdown.urgent .sand,
+.countdown.urgent .stream {
+  fill: #e5383b;
+  stroke: #e5383b;
+}
+
+.countdown.stopped {
+  opacity: 0.6;
+  box-shadow: none;
+}
+
+.countdown.done {
+  opacity: 1;
+  border-color: #b3261e;
+  background: #ffe1df;
+  color: #b3261e;
+}
+
 /* ---------- Animaciones ---------- */
+
+@keyframes sand-flow {
+  to { stroke-dashoffset: -5; }
+}
+
+@keyframes urgent-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
 
 @keyframes pop {
   from { transform: scale(0.4); }
@@ -1294,7 +1388,9 @@ mark {
   .die.rolling,
   .deck.active,
   .card-back.chosen,
-  .qcard {
+  .qcard,
+  .countdown.urgent,
+  .hourglass .stream {
     animation: none;
   }
 

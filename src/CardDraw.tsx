@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Countdown } from './Countdown';
 import { CheckIcon, SubjectIcon } from './icons';
 import type { Question } from './questions';
 import { shuffle } from './random';
 import type { Subject } from './subjects';
+import type { AnswerTime } from './types';
 
 // Tira de cartas boca abajo: pasa rápido, frena y se detiene en la carta TARGET.
 const STRIP_COUNT = 36;
@@ -22,6 +24,8 @@ type Stage = 'spinning' | 'stopped' | 'reveal';
 interface Consequence {
   /** Carta final: si acierta, gana la partida. */
   finalCard: boolean;
+  /** Segundos para responder; null = sin tiempo. */
+  answerTime: AnswerTime;
   /** Si acierta, ¿le queda otro lanzamiento en este turno? */
   canRollAgain: boolean;
   /** Casilla a la que vuelve si falla, en forma de frase ("la casilla 4"). */
@@ -42,6 +46,7 @@ export function CardDraw({
   playerColor,
   question,
   finalCard,
+  answerTime,
   canRollAgain,
   returnLabel,
   onFinish,
@@ -84,6 +89,7 @@ export function CardDraw({
             subject={subject}
             question={question}
             finalCard={finalCard}
+            answerTime={answerTime}
             canRollAgain={canRollAgain}
             returnLabel={returnLabel}
             onFinish={onFinish}
@@ -133,6 +139,7 @@ function QuestionCard({
   subject,
   question,
   finalCard,
+  answerTime,
   canRollAgain,
   returnLabel,
   onFinish,
@@ -143,10 +150,23 @@ function QuestionCard({
   const [picked, setPicked] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [judged, setJudged] = useState<boolean | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+
+  // El reloj corre hasta que elige una opción o pide ver la respuesta (abierta).
+  const answered = question.type === 'multiple' ? picked !== null : revealed;
+  const timerRunning = !answered && !timedOut;
+
+  function handleTimeUp() {
+    setTimedOut(true);
+    setRevealed(true);
+  }
 
   let correct: boolean | null = null;
-  if (question.type === 'multiple' && picked !== null) correct = picked === question.correct;
-  if (question.type === 'open' && judged !== null) correct = judged;
+  if (timedOut) correct = false;
+  else if (question.type === 'multiple' && picked !== null) correct = picked === question.correct;
+  else if (question.type === 'open' && judged !== null) correct = judged;
+  // Se muestra la respuesta correcta al elegir o cuando se acaba el tiempo.
+  const showCorrect = picked !== null || timedOut;
 
   return (
     <div className="qcard-scene">
@@ -163,25 +183,30 @@ function QuestionCard({
           </div>
 
           <div className="qcard-body">
-            <div className="qcard-tags">
-              <span className="qcard-type">
-                {question.type === 'multiple' ? 'Opción múltiple' : 'Pregunta abierta'}
-              </span>
-              {finalCard && <span className="qcard-final">Carta final</span>}
+            <div className="qcard-top">
+              <div className="qcard-tags">
+                <span className="qcard-type">
+                  {question.type === 'multiple' ? 'Opción múltiple' : 'Pregunta abierta'}
+                </span>
+                {finalCard && <span className="qcard-final">Carta final</span>}
+              </div>
+              {answerTime !== null && (
+                <Countdown seconds={answerTime} running={timerRunning} onExpire={handleTimeUp} />
+              )}
             </div>
             <p className="qcard-prompt">{question.prompt}</p>
 
             {question.type === 'multiple' && (
               <div className="qcard-options">
                 {options.map((opt, i) => {
-                  const isRight = picked !== null && opt === question.correct;
+                  const isRight = showCorrect && opt === question.correct;
                   const isWrong = picked === opt && !isRight;
                   return (
                     <button
                       key={opt}
                       type="button"
                       className={isRight ? 'qopt right' : isWrong ? 'qopt wrong' : 'qopt'}
-                      disabled={picked !== null}
+                      disabled={picked !== null || timedOut}
                       onClick={() => setPicked(opt)}
                     >
                       <span className="qopt-letter">{String.fromCharCode(65 + i)}</span>
@@ -193,7 +218,7 @@ function QuestionCard({
               </div>
             )}
 
-            {question.type === 'open' && !revealed && (
+            {question.type === 'open' && !revealed && !timedOut && (
               <button className="btn btn-ink" type="button" onClick={() => setRevealed(true)}>
                 Ver respuesta
               </button>
@@ -204,7 +229,7 @@ function QuestionCard({
                 <div className="qcard-answer">
                   <strong>Respuesta:</strong> {question.answer}
                 </div>
-                {judged === null && (
+                {judged === null && !timedOut && (
                   <div className="judge">
                     <span>¿Respondió bien?</span>
                     <button className="btn btn-green" type="button" onClick={() => setJudged(true)}>
@@ -221,7 +246,9 @@ function QuestionCard({
             {correct !== null && (
               <div className={correct ? 'result ok' : 'result bad'} role="status">
                 <span className="result-main">
-                  {correct
+                  {timedOut
+                    ? '¡Se acabó el tiempo!'
+                    : correct
                     ? '¡Correcto!'
                     : question.type === 'multiple'
                       ? `Era: ${question.correct}`
@@ -234,7 +261,9 @@ function QuestionCard({
                       : canRollAgain
                       ? 'Te quedas en esta casilla y lanzas otra vez.'
                       : 'Te quedas en esta casilla. Ya usaste tus lanzamientos.'
-                    : `Vuelves a ${returnLabel}.`}
+                    : timedOut && question.type === 'multiple'
+                      ? `Era: ${question.correct}. Vuelves a ${returnLabel}.`
+                      : `Vuelves a ${returnLabel}.`}
                 </span>
               </div>
             )}
