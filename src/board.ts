@@ -11,24 +11,20 @@ export interface BoardCell {
   col: number;
 }
 
-/** Columnas del tablero. Cada "carril" horizontal ocupa una fila completa. */
-export const BOARD_COLS = 8;
-/** Carriles horizontales; entre carril y carril hay una casilla que los conecta. */
-const LANES = 4;
+/** Casillas por lado del tablero cuadrado. El camino recorre el borde. */
+export const BOARD_SIDE = 10;
 
-/** Camino en zigzag: izquierda→derecha, baja una casilla, derecha→izquierda, etc. */
+/**
+ * Vuelta completa por el borde: arriba (izq→der), derecha (arriba→abajo),
+ * abajo (der→izq) y subiendo por la izquierda hasta quedar justo debajo de la salida.
+ */
 function buildPath(): { row: number; col: number }[] {
+  const n = BOARD_SIDE;
   const cells: { row: number; col: number }[] = [];
-  for (let lane = 0; lane < LANES; lane++) {
-    const row = lane * 2;
-    const leftToRight = lane % 2 === 0;
-    for (let i = 0; i < BOARD_COLS; i++) {
-      cells.push({ row, col: leftToRight ? i : BOARD_COLS - 1 - i });
-    }
-    if (lane < LANES - 1) {
-      cells.push({ row: row + 1, col: leftToRight ? BOARD_COLS - 1 : 0 });
-    }
-  }
+  for (let c = 0; c < n; c++) cells.push({ row: 0, col: c });
+  for (let r = 1; r < n; r++) cells.push({ row: r, col: n - 1 });
+  for (let c = n - 2; c >= 0; c--) cells.push({ row: n - 1, col: c });
+  for (let r = n - 2; r >= 1; r--) cells.push({ row: r, col: 0 });
   return cells;
 }
 
@@ -47,15 +43,15 @@ function buildBoard(): BoardCell[] {
 export const BOARD: readonly BoardCell[] = buildBoard();
 export const GOAL_INDEX = BOARD.length - 1;
 
+export function positionLabel(position: number): string {
+  if (position === 0) return 'Salida';
+  if (position === GOAL_INDEX) return 'Meta';
+  return `Casilla ${position}`;
+}
+
 /** Para frases: "vuelves a la casilla 4", "vuelves a la salida". */
 export function positionPhrase(position: number): string {
   if (position === 0) return 'la salida';
   if (position === GOAL_INDEX) return 'la meta';
   return `la casilla ${position}`;
-}
-
-export function positionLabel(position: number): string {
-  if (position === 0) return 'Salida';
-  if (position === GOAL_INDEX) return 'Meta';
-  return `Casilla ${position}`;
 }

@@ -17,13 +17,16 @@ interface DieProps {
   rolling: boolean;
 }
 
+/** La cara se dibuja en SVG para que los puntos se vean nítidos a cualquier tamaño. */
 export function Die({ value, rolling }: DieProps) {
   const on = PIPS[value] ?? [];
   return (
-    <div className={rolling ? 'die rolling' : 'die'}>
-      {Array.from({ length: 9 }, (_, i) => (
-        <span key={i} className={on.includes(i) ? 'pip on' : 'pip'} />
-      ))}
-    </div>
+    <span className={rolling ? 'die rolling' : 'die'}>
+      <svg viewBox="0 0 30 30" className="die-face" aria-hidden="true" focusable="false">
+        {on.map((i) => (
+          <circle key={i} cx={7.5 + (i % 3) * 7.5} cy={7.5 + Math.floor(i / 3) * 7.5} r={3.7} />
+        ))}
+      </svg>
+    </span>
   );
 }

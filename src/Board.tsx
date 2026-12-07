@@ -1,10 +1,11 @@
-import type { CSSProperties } from 'react';
-import { BOARD, BOARD_COLS, type BoardCell } from './board';
-import { SUBJECTS, SUBJECT_BY_ID } from './subjects';
+import type { ReactNode } from 'react';
+import { BOARD, type BoardCell } from './board';
+import { FlagIcon, StartIcon, SubjectIcon } from './icons';
+import { SUBJECT_BY_ID } from './subjects';
 import { initial, tokenColor } from './tokens';
 import type { Player } from './types';
 
-const MAX_TOKENS_PER_TILE = 4;
+const MAX_TOKENS_PER_TILE = 3;
 
 interface Occupant {
   player: Player;
@@ -15,9 +16,11 @@ interface BoardProps {
   players: Player[];
   positions: number[];
   currentIndex: number;
+  /** Lo que va en el centro del tablero: mazos, dados y botón. */
+  children: ReactNode;
 }
 
-export function Board({ players, positions, currentIndex }: BoardProps) {
+export function Board({ players, positions, currentIndex, children }: BoardProps) {
   const byTile = new Map<number, Occupant[]>();
   players.forEach((player, index) => {
     const list = byTile.get(positions[index]) ?? [];
@@ -26,62 +29,59 @@ export function Board({ players, positions, currentIndex }: BoardProps) {
   });
 
   return (
-    <section className="board-wrap" aria-label="Tablero">
-      <div className="board" style={{ gridTemplateColumns: `repeat(${BOARD_COLS}, 1fr)` }}>
+    <section className="board-card" aria-label="Tablero">
+      <div className="board">
         {BOARD.map((cell, i) => (
           <BoardTile
             key={i}
+            number={i}
             cell={cell}
             occupants={byTile.get(i) ?? []}
             currentIndex={currentIndex}
           />
         ))}
+        <div className="board-center">{children}</div>
       </div>
-
-      <ul className="legend" aria-label="Materias">
-        {SUBJECTS.map((s) => (
-          <li key={s.id}>
-            <span className="swatch" style={{ background: s.color }} aria-hidden="true">
-              {s.icon}
-            </span>
-            {s.name}
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
 
 interface BoardTileProps {
+  number: number;
   cell: BoardCell;
   occupants: Occupant[];
   currentIndex: number;
 }
 
-function BoardTile({ cell, occupants, currentIndex }: BoardTileProps) {
+function BoardTile({ number, cell, occupants, currentIndex }: BoardTileProps) {
   const { tile } = cell;
-  const style: CSSProperties = { gridRow: cell.row + 1, gridColumn: cell.col + 1 };
   let className = 'tile';
-  let content;
+  let background: string | undefined;
+  let content: ReactNode;
   let label: string;
 
   if (tile.kind === 'subject') {
     const subject = SUBJECT_BY_ID[tile.subject];
-    style.background = subject.color;
-    style.color = subject.textColor;
-    content = (
-      <span className="tile-icon" aria-hidden="true">
-        {subject.icon}
-      </span>
-    );
-    label = subject.name;
+    background = subject.color;
+    content = <SubjectIcon subject={tile.subject} />;
+    label = `Casilla ${number}: ${subject.name}`;
   } else if (tile.kind === 'start') {
     className += ' tile-start';
-    content = <span className="tile-text">SALIDA</span>;
+    content = (
+      <>
+        <StartIcon />
+        <span className="tile-label">Salida</span>
+      </>
+    );
     label = 'Salida';
   } else {
     className += ' tile-goal';
-    content = <span className="tile-text">META</span>;
+    content = (
+      <>
+        <FlagIcon />
+        <span className="tile-label">Meta</span>
+      </>
+    );
     label = 'Meta';
   }
 
@@ -95,20 +95,24 @@ function BoardTile({ cell, occupants, currentIndex }: BoardTileProps) {
   const names = occupants.map((o) => o.player.name).join(', ');
 
   return (
-    <div className={className} style={style} title={names ? `${label}: ${names}` : label}>
+    <div
+      className={className}
+      style={{ gridRow: cell.row + 1, gridColumn: cell.col + 1, background }}
+      title={names ? `${label} · ${names}` : label}
+    >
       {content}
       {shown.length > 0 && (
-        <div className="tokens">
+        <div className="tile-tokens">
           {shown.map((o) => (
             <span
               key={o.player.id}
-              className={o.index === currentIndex ? 'token current' : 'token'}
+              className={o.index === currentIndex ? 'tile-token current' : 'tile-token'}
               style={{ background: tokenColor(o.index) }}
             >
               {initial(o.player.name)}
             </span>
           ))}
-          {hiddenCount > 0 && <span className="token token-more">+{hiddenCount}</span>}
+          {hiddenCount > 0 && <span className="tile-token more">+{hiddenCount}</span>}
         </div>
       )}
     </div>

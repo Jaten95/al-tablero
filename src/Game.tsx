@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Board } from './Board';
 import { BOARD, GOAL_INDEX, positionLabel, positionPhrase } from './board';
 import { CardDraw } from './CardDraw';
 import { Die, rollDie } from './Dice';
+import { DiceIcon, ExitIcon, SubjectIcon, TrophyIcon } from './icons';
 import { getQuestions, type Question } from './questions';
 import { shuffle } from './random';
-import { SUBJECT_BY_ID, type SubjectId } from './subjects';
+import { SUBJECTS, SUBJECT_BY_ID, type SubjectId } from './subjects';
 import { initial, tokenColor } from './tokens';
 import type { GameSetup } from './types';
 
-type Phase = 'idle' | 'rolling' | 'moving' | 'landed' | 'finished';
+/**
+ * idle: puede lanzar · rolling/moving: animando · pick: debe tocar el mazo iluminado
+ * drawing: carta en pantalla · finished: alguien llegó a la meta
+ */
+type Phase = 'idle' | 'rolling' | 'moving' | 'pick' | 'drawing' | 'finished';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -38,13 +43,30 @@ export function Game({ setup, onExit }: GameProps) {
   const [dice, setDice] = useState<number[]>(() => Array.from({ length: diceCount }, () => 1));
   const [message, setMessage] = useState(`Empieza ${players[0].name}.`);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [pickSubject, setPickSubject] = useState<SubjectId | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   // Lanzamientos usados en el turno actual y casilla donde estaba antes del último lanzamiento.
   const [rollsUsed, setRollsUsed] = useState(0);
   const [fromPosition, setFromPosition] = useState(0);
   const alive = useRef(true);
+  const activeDeckRef = useRef<HTMLButtonElement>(null);
   // Un mazo por materia: no se repite una pregunta hasta que se acaben todas.
   const decks = useRef<Partial<Record<SubjectId, Question[]>>>({});
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // Al iluminarse un mazo, el foco va a él para poder sacarlo también con el teclado.
+  useEffect(() => {
+    if (phase === 'pick') activeDeckRef.current?.focus();
+  }, [phase]);
+
+  const player = players[current];
+  const canRollAgain = rollsUsed < MAX_ROLLS_PER_TURN;
 
   function drawQuestion(subject: SubjectId): Question | null {
     let deck = decks.current[subject];
@@ -55,17 +77,12 @@ export function Game({ setup, onExit }: GameProps) {
     return deck.pop() ?? null;
   }
 
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-
-  const player = players[current];
+  function setPosition(pos: number) {
+    setPositions((prev) => prev.map((p, i) => (i === current ? pos : p)));
+  }
 
   async function handleRoll() {
-    if (phase !== 'idle' || rollsUsed >= MAX_ROLLS_PER_TURN) return;
+    if (phase !== 'idle' || !canRollAgain) return;
     setPhase('rolling');
     setRollsUsed(rollsUsed + 1);
     setFromPosition(positions[current]);
@@ -89,8 +106,7 @@ export function Game({ setup, onExit }: GameProps) {
     const target = Math.min(pos + total, GOAL_INDEX);
     while (pos < target) {
       pos += 1;
-      const next = pos;
-      setPositions((prev) => prev.map((p, i) => (i === current ? next : p)));
+      setPosition(pos);
       await sleep(STEP_MS);
       if (!alive.current) return;
     }
@@ -102,35 +118,44 @@ export function Game({ setup, onExit }: GameProps) {
     }
 
     const tile = BOARD[pos].tile;
-    const drawn = tile.kind === 'subject' ? drawQuestion(tile.subject) : null;
+    if (tile.kind !== 'subject') {
+      nextTurn('');
+      return;
+    }
+    setPickSubject(tile.subject);
+    setMessage(`${player.name} cayó en ${SUBJECT_BY_ID[tile.subject].name}. ¡Toca el mazo!`);
+    setPhase('pick');
+  }
+
+  function handleDeckClick(subject: SubjectId) {
+    if (phase !== 'pick' || subject !== pickSubject) return;
+    const drawn = drawQuestion(subject);
     if (!drawn) {
       nextTurn('');
       return;
     }
     setQuestion(drawn);
-    setPhase('landed');
+    setPhase('drawing');
   }
 
   function nextTurn(prefix: string) {
     const next = (current + 1) % players.length;
     setCurrent(next);
     setQuestion(null);
+    setPickSubject(null);
     setRollsUsed(0);
     setPhase('idle');
     setMessage(`${prefix}Turno de ${players[next].name}.`);
   }
 
-  const canRollAgain = rollsUsed < MAX_ROLLS_PER_TURN;
-
   async function handleAnswered(correct: boolean) {
     setQuestion(null);
+    setPickSubject(null);
 
     if (correct) {
       if (canRollAgain) {
         setPhase('idle');
-        setMessage(
-          `${player.name} acertó y lanza otra vez (${rollsUsed + 1} de ${MAX_ROLLS_PER_TURN}).`,
-        );
+        setMessage(`${player.name} acertó y lanza otra vez (${rollsUsed + 1} de ${MAX_ROLLS_PER_TURN}).`);
       } else {
         nextTurn(`${player.name} acertó y usó sus ${MAX_ROLLS_PER_TURN} lanzamientos. `);
       }
@@ -142,8 +167,7 @@ export function Game({ setup, onExit }: GameProps) {
     let pos = positions[current];
     while (pos > fromPosition) {
       pos -= 1;
-      const next = pos;
-      setPositions((prev) => prev.map((p, i) => (i === current ? next : p)));
+      setPosition(pos);
       await sleep(BACK_STEP_MS);
       if (!alive.current) return;
     }
@@ -155,89 +179,142 @@ export function Game({ setup, onExit }: GameProps) {
     setCurrent(0);
     setRollsUsed(0);
     setQuestion(null);
+    setPickSubject(null);
     setDice(Array.from({ length: diceCount }, () => 1));
     setPhase('idle');
     setMessage(`Empieza ${players[0].name}.`);
   }
 
+  const pickInfo = phase === 'pick' && pickSubject !== null ? SUBJECT_BY_ID[pickSubject] : null;
+  const picking = pickInfo !== null;
+
   return (
-    <main className="game">
+    <main className="game paper">
       <header className="game-header">
-        <h1 className="game-title">¡Al Tablero!</h1>
+        <h1 className="game-logo">
+          ¡Al <mark>Tablero!</mark>
+        </h1>
         <span className="badge">Grado {grade}°</span>
+        <span className="badge">{diceCount === 1 ? '1 dado' : '2 dados'}</span>
         {confirmExit ? (
           <span className="exit-confirm">
             ¿Salir de la partida?
-            <button className="btn-ghost" type="button" onClick={onExit}>
+            <button className="btn btn-red" type="button" onClick={onExit}>
               Sí
             </button>
-            <button className="btn-ghost btn-ghost-neutral" type="button" onClick={() => setConfirmExit(false)}>
+            <button className="btn" type="button" onClick={() => setConfirmExit(false)}>
               No
             </button>
           </span>
         ) : (
-          <button className="btn-ghost" type="button" onClick={() => setConfirmExit(true)}>
+          <button className="btn" type="button" onClick={() => setConfirmExit(true)}>
+            <ExitIcon />
             Salir
           </button>
         )}
       </header>
 
       <div className="game-layout">
-        <Board players={players} positions={positions} currentIndex={current} />
+        <Board players={players} positions={positions} currentIndex={current}>
+          <p className="center-title">
+            {pickInfo ? (
+              <>
+                Toca el mazo de <strong>{pickInfo.short}</strong>
+              </>
+            ) : (
+              'Mazos de cartas'
+            )}
+          </p>
 
-        <aside className="panel">
-          <div className="turn">
-            <span className="dot dot-lg" style={{ background: tokenColor(current) }} aria-hidden="true">
-              {initial(player.name)}
-            </span>
-            <span>Turno de {player.name}</span>
+          <div className="decks">
+            {SUBJECTS.map((s) => {
+              const active = pickInfo?.id === s.id;
+              const dim = picking && !active;
+              return (
+                <button
+                  key={s.id}
+                  ref={active ? activeDeckRef : undefined}
+                  type="button"
+                  className={active ? 'deck active' : dim ? 'deck dim' : 'deck'}
+                  disabled={!active}
+                  onClick={() => handleDeckClick(s.id)}
+                  aria-label={active ? `Sacar una carta de ${s.name}` : `Mazo de ${s.name}`}
+                >
+                  <span className="deck-stack" style={{ '--deck': s.color } as CSSProperties}>
+                    <span className="deck-card c3" />
+                    <span className="deck-card c2" />
+                    <span className="deck-card c1">
+                      <SubjectIcon subject={s.id} />
+                    </span>
+                  </span>
+                  <span className="deck-name">{s.short}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="dice" aria-hidden="true">
             {dice.map((value, i) => (
               <Die key={i} value={value} rolling={phase === 'rolling'} />
             ))}
+            {diceCount > 1 && <span className="dice-total">= {dice.reduce((a, b) => a + b, 0)}</span>}
           </div>
 
           <div className="rolls" aria-label={`Lanzamientos usados: ${rollsUsed} de ${MAX_ROLLS_PER_TURN}`}>
             <span>Lanzamientos</span>
             {Array.from({ length: MAX_ROLLS_PER_TURN }, (_, i) => (
-              <span key={i} className={i < rollsUsed ? 'roll-dot used' : 'roll-dot'} aria-hidden="true" />
+              <span key={i} className={i < rollsUsed ? 'roll-box used' : 'roll-box'} aria-hidden="true" />
             ))}
           </div>
 
           <button
-            className="btn btn-roll"
+            className="btn btn-yellow btn-roll"
             type="button"
             disabled={phase !== 'idle'}
             onClick={handleRoll}
           >
+            <DiceIcon />
             {rollsUsed > 0 ? 'Lanzar de nuevo' : diceCount === 1 ? 'Lanzar dado' : 'Lanzar dados'}
           </button>
+        </Board>
 
-          <p className="status" aria-live="polite">
+        <aside className="panel">
+          <div className="turn">
+            <span className="token token-lg" style={{ background: tokenColor(current) }} aria-hidden="true">
+              {initial(player.name)}
+            </span>
+            <div className="turn-text">
+              <span className="turn-label">Turno de</span>
+              <span className="turn-name">{player.name}</span>
+            </div>
+          </div>
+
+          <p className="note status" aria-live="polite">
             {message}
           </p>
 
           <ol className="scoreboard" aria-label="Jugadores">
             {players.map((p, i) => (
               <li key={p.id} className={i === current ? 'active' : undefined}>
-                <span className="dot" style={{ background: tokenColor(i) }} aria-hidden="true">
+                <span className="token token-sm" style={{ background: tokenColor(i) }} aria-hidden="true">
                   {initial(p.name)}
                 </span>
-                <span>{p.name}</span>
-                <span className="where">{positionLabel(positions[i])}</span>
+                <span className="score-name">{p.name}</span>
+                <span className="score-where">{positionLabel(positions[i])}</span>
               </li>
             ))}
           </ol>
+
+          <p className="panel-tip">La ruta da la vuelta completa al tablero: la meta está justo debajo de la salida.</p>
         </aside>
       </div>
 
-      {phase === 'landed' && question && (
+      {phase === 'drawing' && question && (
         <CardDraw
           key={question.id}
           subject={SUBJECT_BY_ID[question.subject]}
           playerName={player.name}
+          playerColor={tokenColor(current)}
           question={question}
           canRollAgain={canRollAgain}
           returnLabel={positionPhrase(fromPosition)}
@@ -248,14 +325,14 @@ export function Game({ setup, onExit }: GameProps) {
       {phase === 'finished' && (
         <div className="overlay">
           <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="winner-title">
-            <div className="dialog-icon" aria-hidden="true">
-              🏆
-            </div>
+            <span className="dialog-icon" aria-hidden="true">
+              <TrophyIcon />
+            </span>
             <h2 id="winner-title">¡Ganó {player.name}!</h2>
-            <button className="btn" type="button" autoFocus onClick={playAgain}>
+            <button className="btn btn-yellow" type="button" autoFocus onClick={playAgain}>
               Jugar otra vez
             </button>
-            <button className="btn-ghost btn-ghost-neutral" type="button" onClick={onExit}>
+            <button className="btn" type="button" onClick={onExit}>
               Nueva partida
             </button>
           </div>

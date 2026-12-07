@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { CheckIcon, SubjectIcon } from './icons';
 import type { Question } from './questions';
 import { shuffle } from './random';
 import type { Subject } from './subjects';
@@ -8,7 +9,7 @@ const STRIP_COUNT = 36;
 const TARGET = 30;
 const CARD_W = 104;
 const CARD_H = 146;
-const GAP = 14;
+const GAP = 16;
 
 const reduceMotion =
   typeof window !== 'undefined' &&
@@ -21,13 +22,14 @@ type Stage = 'spinning' | 'stopped' | 'reveal';
 interface Consequence {
   /** Si acierta, ¿le queda otro lanzamiento en este turno? */
   canRollAgain: boolean;
-  /** Casilla a la que vuelve si falla. */
+  /** Casilla a la que vuelve si falla, en forma de frase ("la casilla 4"). */
   returnLabel: string;
 }
 
 interface CardDrawProps extends Consequence {
   subject: Subject;
   playerName: string;
+  playerColor: string;
   question: Question;
   onFinish: (correct: boolean) => void;
 }
@@ -35,6 +37,7 @@ interface CardDrawProps extends Consequence {
 export function CardDraw({
   subject,
   playerName,
+  playerColor,
   question,
   canRollAgain,
   returnLabel,
@@ -65,14 +68,12 @@ export function CardDraw({
 
   return (
     <div className="overlay overlay-draw">
-      <div
-        className="draw"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="draw-title"
-      >
+      <div className="draw" role="dialog" aria-modal="true" aria-labelledby="draw-title">
         <h2 id="draw-title" className="draw-title">
-          <span aria-hidden="true">{subject.icon}</span> {subject.name}: carta para {playerName}
+          <span className="token token-sm" style={{ background: playerColor }} aria-hidden="true">
+            {(Array.from(playerName)[0] ?? '?').toUpperCase()}
+          </span>
+          Carta para {playerName}
         </h2>
 
         {stage === 'reveal' ? (
@@ -94,35 +95,26 @@ export function CardDraw({
               }}
             >
               {Array.from({ length: STRIP_COUNT }, (_, i) => (
-                <CardBack
+                <div
                   key={i}
-                  subject={subject}
-                  chosen={stage === 'stopped' && i === TARGET}
-                />
+                  className={stage === 'stopped' && i === TARGET ? 'card-back chosen' : 'card-back'}
+                  style={{ width: CARD_W, height: CARD_H, backgroundColor: subject.color }}
+                >
+                  <SubjectIcon subject={subject.id} />
+                  <span className="card-back-mark">?</span>
+                </div>
               ))}
             </div>
-            <div className="strip-marker" style={{ width: CARD_W + 14, height: CARD_H + 14 }} />
+            <div className="strip-marker" style={{ width: CARD_W + 18, height: CARD_H + 18 }} />
           </div>
         )}
 
         {stage !== 'reveal' && (
-          <p className="muted draw-hint" aria-live="polite">
+          <p className="draw-hint" aria-live="polite">
             {stage === 'spinning' ? 'Barajando cartas…' : '¡Esta es tu carta!'}
           </p>
         )}
       </div>
-    </div>
-  );
-}
-
-function CardBack({ subject, chosen }: { subject: Subject; chosen: boolean }) {
-  return (
-    <div
-      className={chosen ? 'card-back chosen' : 'card-back'}
-      style={{ width: CARD_W, height: CARD_H, backgroundColor: subject.color }}
-    >
-      <span className="card-back-icon">{subject.icon}</span>
-      <span className="card-back-mark">?</span>
     </div>
   );
 }
@@ -148,18 +140,14 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
   return (
     <div className="qcard-scene">
       <div className="qcard">
-        <div
-          className="qcard-face qcard-back"
-          style={{ backgroundColor: subject.color }}
-          aria-hidden="true"
-        >
-          <span className="card-back-icon">{subject.icon}</span>
+        <div className="qcard-face qcard-back" style={{ backgroundColor: subject.color }} aria-hidden="true">
+          <SubjectIcon subject={subject.id} />
         </div>
 
         <div className="qcard-face qcard-front">
-          <div className="qcard-head" style={{ background: subject.color, color: subject.textColor }}>
-            <span aria-hidden="true">{subject.icon}</span>
-            <span>{subject.name}</span>
+          <div className="qcard-head" style={{ background: subject.color }}>
+            <SubjectIcon subject={subject.id} />
+            <span className="qcard-subject">{subject.name}</span>
             <span className="qcard-grade">{question.grade}°</span>
           </div>
 
@@ -172,19 +160,19 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
             {question.type === 'multiple' && (
               <div className="qcard-options">
                 {options.map((opt, i) => {
-                  let cls = 'qopt';
-                  if (picked !== null && opt === question.correct) cls += ' right';
-                  else if (picked === opt) cls += ' wrong';
+                  const isRight = picked !== null && opt === question.correct;
+                  const isWrong = picked === opt && !isRight;
                   return (
                     <button
                       key={opt}
                       type="button"
-                      className={cls}
+                      className={isRight ? 'qopt right' : isWrong ? 'qopt wrong' : 'qopt'}
                       disabled={picked !== null}
                       onClick={() => setPicked(opt)}
                     >
                       <span className="qopt-letter">{String.fromCharCode(65 + i)}</span>
-                      {opt}
+                      <span className="qopt-text">{opt}</span>
+                      {isRight && <CheckIcon className="qopt-mark" />}
                     </button>
                   );
                 })}
@@ -192,7 +180,7 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
             )}
 
             {question.type === 'open' && !revealed && (
-              <button className="btn" type="button" onClick={() => setRevealed(true)}>
+              <button className="btn btn-ink" type="button" onClick={() => setRevealed(true)}>
                 Ver respuesta
               </button>
             )}
@@ -205,10 +193,10 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
                 {judged === null && (
                   <div className="judge">
                     <span>¿Respondió bien?</span>
-                    <button className="btn" type="button" onClick={() => setJudged(true)}>
+                    <button className="btn btn-green" type="button" onClick={() => setJudged(true)}>
                       Sí
                     </button>
-                    <button className="btn btn-no" type="button" onClick={() => setJudged(false)}>
+                    <button className="btn btn-red" type="button" onClick={() => setJudged(false)}>
                       No
                     </button>
                   </div>
@@ -236,7 +224,7 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
             )}
 
             {correct !== null && (
-              <button className="btn btn-next" type="button" autoFocus onClick={() => onFinish(correct)}>
+              <button className="btn btn-yellow btn-next" type="button" autoFocus onClick={() => onFinish(correct)}>
                 {correct && canRollAgain ? 'Lanzar de nuevo' : correct ? 'Siguiente turno' : `Volver a ${returnLabel}`}
               </button>
             )}
