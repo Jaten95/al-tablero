@@ -1274,11 +1274,6 @@ mark {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 12px 2px 6px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .hourglass {
@@ -1321,8 +1316,6 @@ mark {
 }
 
 .countdown.urgent {
-  border-color: #b3261e;
-  background: #ffe1df;
   color: #b3261e;
   animation: urgent-pulse 1s ease-in-out infinite;
 }
@@ -1335,13 +1328,10 @@ mark {
 
 .countdown.stopped {
   opacity: 0.6;
-  box-shadow: none;
 }
 
 .countdown.done {
   opacity: 1;
-  border-color: #b3261e;
-  background: #ffe1df;
   color: #b3261e;
 }
 
