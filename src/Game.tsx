@@ -11,10 +11,10 @@ import { initial, tokenColor } from './tokens';
 import type { GameSetup } from './types';
 
 /**
- * idle: puede lanzar · rolling/moving: animando · pick: debe tocar el mazo iluminado
- * drawing: carta en pantalla · finished: alguien llegó a la meta
+ * idle: puede lanzar · rolling/moving: animando · choosing: la luz salta entre mazos (carta final)
+ * pick: debe tocar el mazo iluminado · drawing: carta en pantalla · finished: alguien ganó
  */
-type Phase = 'idle' | 'rolling' | 'moving' | 'pick' | 'drawing' | 'finished';
+type Phase = 'idle' | 'rolling' | 'moving' | 'choosing' | 'pick' | 'drawing' | 'finished';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -26,6 +26,10 @@ const ROLL_FRAME_MS = 70;
 const PAUSE_AFTER_ROLL_MS = reduceMotion ? 100 : 450;
 const STEP_MS = reduceMotion ? 60 : 230;
 const BACK_STEP_MS = reduceMotion ? 40 : 140;
+// Ruleta de mazos para la carta final: la luz salta y va frenando.
+const CHOOSE_STEPS = reduceMotion ? 1 : 14;
+const CHOOSE_FIRST_MS = 70;
+const CHOOSE_LAST_MS = 330;
 
 /** Lanzamientos por turno, contando el primero. Si acierta puede seguir hasta este máximo. */
 export const MAX_ROLLS_PER_TURN = 3;
@@ -48,6 +52,9 @@ export function Game({ setup, onExit }: GameProps) {
   // Lanzamientos usados en el turno actual y casilla donde estaba antes del último lanzamiento.
   const [rollsUsed, setRollsUsed] = useState(0);
   const [fromPosition, setFromPosition] = useState(0);
+  // Carta final: llegó a la meta y debe acertar para ganar. `spotlight` es el mazo que alumbra la ruleta.
+  const [finalAttempt, setFinalAttempt] = useState(false);
+  const [spotlight, setSpotlight] = useState<SubjectId | null>(null);
   const alive = useRef(true);
   const activeDeckRef = useRef<HTMLButtonElement>(null);
   // Un mazo por materia: no se repite una pregunta hasta que se acaben todas.
@@ -112,8 +119,15 @@ export function Game({ setup, onExit }: GameProps) {
     }
 
     if (pos === GOAL_INDEX) {
-      setMessage(`¡${player.name} llegó a la meta!`);
-      setPhase('finished');
+      // No gana todavía: debe responder bien una carta de una materia al azar.
+      setFinalAttempt(true);
+      setMessage(`${player.name} llegó a la meta. Para ganar debe acertar la carta final.`);
+      setPhase('choosing');
+      const subject = await spinDecks();
+      if (!subject) return;
+      setPickSubject(subject);
+      setMessage(`Carta final de ${SUBJECT_BY_ID[subject].name}. ¡Toca el mazo!`);
+      setPhase('pick');
       return;
     }
 
@@ -125,6 +139,22 @@ export function Game({ setup, onExit }: GameProps) {
     setPickSubject(tile.subject);
     setMessage(`${player.name} cayó en ${SUBJECT_BY_ID[tile.subject].name}. ¡Toca el mazo!`);
     setPhase('pick');
+  }
+
+  /** La luz recorre los mazos, frena y se detiene en una materia al azar. */
+  async function spinDecks(): Promise<SubjectId | null> {
+    const start = Math.floor(Math.random() * SUBJECTS.length);
+    const steps = CHOOSE_STEPS + Math.floor(Math.random() * SUBJECTS.length);
+    let index = start;
+    for (let s = 0; s < steps; s++) {
+      index = (start + s) % SUBJECTS.length;
+      setSpotlight(SUBJECTS[index].id);
+      const t = steps > 1 ? s / (steps - 1) : 1;
+      await sleep(CHOOSE_FIRST_MS + (CHOOSE_LAST_MS - CHOOSE_FIRST_MS) * t * t);
+      if (!alive.current) return null;
+    }
+    setSpotlight(null);
+    return SUBJECTS[index].id;
   }
 
   function handleDeckClick(subject: SubjectId) {
@@ -143,6 +173,7 @@ export function Game({ setup, onExit }: GameProps) {
     setCurrent(next);
     setQuestion(null);
     setPickSubject(null);
+    setFinalAttempt(false);
     setRollsUsed(0);
     setPhase('idle');
     setMessage(`${prefix}Turno de ${players[next].name}.`);
@@ -151,6 +182,13 @@ export function Game({ setup, onExit }: GameProps) {
   async function handleAnswered(correct: boolean) {
     setQuestion(null);
     setPickSubject(null);
+
+    if (correct && finalAttempt) {
+      setFinalAttempt(false);
+      setMessage(`¡${player.name} acertó la carta final y ganó!`);
+      setPhase('finished');
+      return;
+    }
 
     if (correct) {
       if (canRollAgain) {
@@ -171,7 +209,11 @@ export function Game({ setup, onExit }: GameProps) {
       await sleep(BACK_STEP_MS);
       if (!alive.current) return;
     }
-    nextTurn(`${player.name} no acertó y volvió a ${positionPhrase(fromPosition)}. `);
+    nextTurn(
+      finalAttempt
+        ? `${player.name} falló la carta final y volvió a ${positionPhrase(fromPosition)}. `
+        : `${player.name} no acertó y volvió a ${positionPhrase(fromPosition)}. `,
+    );
   }
 
   function playAgain() {
@@ -180,13 +222,16 @@ export function Game({ setup, onExit }: GameProps) {
     setRollsUsed(0);
     setQuestion(null);
     setPickSubject(null);
+    setFinalAttempt(false);
+    setSpotlight(null);
     setDice(Array.from({ length: diceCount }, () => 1));
     setPhase('idle');
     setMessage(`Empieza ${players[0].name}.`);
   }
 
   const pickInfo = phase === 'pick' && pickSubject !== null ? SUBJECT_BY_ID[pickSubject] : null;
-  const picking = pickInfo !== null;
+  const choosing = phase === 'choosing';
+  const focusDecks = pickInfo !== null || choosing;
 
   return (
     <main className="game paper">
@@ -217,9 +262,14 @@ export function Game({ setup, onExit }: GameProps) {
       <div className="game-layout">
         <Board players={players} positions={positions} currentIndex={current}>
           <p className="center-title">
-            {pickInfo ? (
+            {choosing ? (
               <>
-                Toca el mazo de <strong>{pickInfo.short}</strong>
+                <strong>Carta final:</strong> eligiendo materia…
+              </>
+            ) : pickInfo ? (
+              <>
+                {finalAttempt ? 'Carta final: toca ' : 'Toca el mazo de '}
+                <strong>{pickInfo.short}</strong>
               </>
             ) : (
               'Mazos de cartas'
@@ -229,13 +279,14 @@ export function Game({ setup, onExit }: GameProps) {
           <div className="decks">
             {SUBJECTS.map((s) => {
               const active = pickInfo?.id === s.id;
-              const dim = picking && !active;
+              const spot = choosing && spotlight === s.id;
+              const dim = focusDecks && !active && !spot;
               return (
                 <button
                   key={s.id}
                   ref={active ? activeDeckRef : undefined}
                   type="button"
-                  className={active ? 'deck active' : dim ? 'deck dim' : 'deck'}
+                  className={active ? 'deck active' : spot ? 'deck spot' : dim ? 'deck dim' : 'deck'}
                   disabled={!active}
                   onClick={() => handleDeckClick(s.id)}
                   aria-label={active ? `Sacar una carta de ${s.name}` : `Mazo de ${s.name}`}
@@ -305,7 +356,10 @@ export function Game({ setup, onExit }: GameProps) {
             ))}
           </ol>
 
-          <p className="panel-tip">La ruta da la vuelta completa al tablero: la meta está justo debajo de la salida.</p>
+          <p className="panel-tip">
+            La ruta da la vuelta completa al tablero. Al llegar a la meta sale una carta final de cualquier
+            materia: si la aciertas, ganas; si no, vuelves a donde estabas.
+          </p>
         </aside>
       </div>
 
@@ -316,6 +370,7 @@ export function Game({ setup, onExit }: GameProps) {
           playerName={player.name}
           playerColor={tokenColor(current)}
           question={question}
+          finalCard={finalAttempt}
           canRollAgain={canRollAgain}
           returnLabel={positionPhrase(fromPosition)}
           onFinish={handleAnswered}

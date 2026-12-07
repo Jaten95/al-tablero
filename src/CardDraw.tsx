@@ -20,6 +20,8 @@ const STOP_PAUSE_MS = reduceMotion ? 100 : 650;
 type Stage = 'spinning' | 'stopped' | 'reveal';
 
 interface Consequence {
+  /** Carta final: si acierta, gana la partida. */
+  finalCard: boolean;
   /** Si acierta, ¿le queda otro lanzamiento en este turno? */
   canRollAgain: boolean;
   /** Casilla a la que vuelve si falla, en forma de frase ("la casilla 4"). */
@@ -39,6 +41,7 @@ export function CardDraw({
   playerName,
   playerColor,
   question,
+  finalCard,
   canRollAgain,
   returnLabel,
   onFinish,
@@ -73,13 +76,14 @@ export function CardDraw({
           <span className="token token-sm" style={{ background: playerColor }} aria-hidden="true">
             {(Array.from(playerName)[0] ?? '?').toUpperCase()}
           </span>
-          Carta para {playerName}
+          {finalCard ? `Carta final para ${playerName}` : `Carta para ${playerName}`}
         </h2>
 
         {stage === 'reveal' ? (
           <QuestionCard
             subject={subject}
             question={question}
+            finalCard={finalCard}
             canRollAgain={canRollAgain}
             returnLabel={returnLabel}
             onFinish={onFinish}
@@ -125,7 +129,14 @@ interface QuestionCardProps extends Consequence {
   onFinish: (correct: boolean) => void;
 }
 
-function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }: QuestionCardProps) {
+function QuestionCard({
+  subject,
+  question,
+  finalCard,
+  canRollAgain,
+  returnLabel,
+  onFinish,
+}: QuestionCardProps) {
   const [options] = useState(() =>
     question.type === 'multiple' ? shuffle([question.correct, ...question.wrong]) : [],
   );
@@ -152,9 +163,12 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
           </div>
 
           <div className="qcard-body">
-            <span className="qcard-type">
-              {question.type === 'multiple' ? 'Opción múltiple' : 'Pregunta abierta'}
-            </span>
+            <div className="qcard-tags">
+              <span className="qcard-type">
+                {question.type === 'multiple' ? 'Opción múltiple' : 'Pregunta abierta'}
+              </span>
+              {finalCard && <span className="qcard-final">Carta final</span>}
+            </div>
             <p className="qcard-prompt">{question.prompt}</p>
 
             {question.type === 'multiple' && (
@@ -215,7 +229,9 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
                 </span>
                 <span className="result-note">
                   {correct
-                    ? canRollAgain
+                    ? finalCard
+                      ? '¡Llegas a la meta y ganas la partida!'
+                      : canRollAgain
                       ? 'Te quedas en esta casilla y lanzas otra vez.'
                       : 'Te quedas en esta casilla. Ya usaste tus lanzamientos.'
                     : `Vuelves a ${returnLabel}.`}
@@ -225,7 +241,13 @@ function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }
 
             {correct !== null && (
               <button className="btn btn-yellow btn-next" type="button" autoFocus onClick={() => onFinish(correct)}>
-                {correct && canRollAgain ? 'Lanzar de nuevo' : correct ? 'Siguiente turno' : `Volver a ${returnLabel}`}
+                {correct && finalCard
+                  ? 'Ver ganador'
+                  : correct && canRollAgain
+                    ? 'Lanzar de nuevo'
+                    : correct
+                      ? 'Siguiente turno'
+                      : `Volver a ${returnLabel}`}
               </button>
             )}
           </div>
