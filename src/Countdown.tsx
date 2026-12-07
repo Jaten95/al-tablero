@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { sound } from './sound';
 
 const URGENT_SECONDS = 10;
 
@@ -31,9 +32,14 @@ export function Countdown({ seconds, running, onExpire }: CountdownProps) {
     if (!running || expired.current) return;
     // Se mide contra el reloj real para que no se atrase aunque el intervalo se retrase.
     const endAt = Date.now() + remainingMs;
+    let lastSecond = Math.ceil(remainingMs / 1000);
     const id = setInterval(() => {
       const left = Math.max(0, endAt - Date.now());
       setRemainingMs(left);
+      // Tic-tac en los últimos segundos.
+      const second = Math.ceil(left / 1000);
+      if (second !== lastSecond && second > 0 && second <= URGENT_SECONDS) sound.tick(second % 2 === 0);
+      lastSecond = second;
       if (left === 0 && !expired.current) {
         expired.current = true;
         clearInterval(id);

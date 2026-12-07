@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CloseIcon, PencilIcon, SubjectIcon } from './icons';
+import { SoundToggle } from './SoundToggle';
 import { SUBJECTS } from './subjects';
 import { initial, tokenColor } from './tokens';
 import {
@@ -60,6 +61,7 @@ export function StartScreen({ onStart }: StartScreenProps) {
   return (
     <main className="start paper">
       <div className="margin-line" aria-hidden="true" />
+      <SoundToggle className="start-sound" />
       <Doodles />
 
       <div className="start-inner">

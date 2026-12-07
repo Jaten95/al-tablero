@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Countdown } from './Countdown';
 import { CheckIcon, SubjectIcon } from './icons';
 import type { Question } from './questions';
 import { shuffle } from './random';
+import { sound } from './sound';
 import type { Subject } from './subjects';
 import type { AnswerTime } from './types';
 
@@ -52,8 +53,38 @@ export function CardDraw({
   onFinish,
 }: CardDrawProps) {
   const windowRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const [stage, setStage] = useState<Stage>('spinning');
+
+  // Un clic por cada carta que pasa por el marco: como la tira frena, los clics también.
+  useEffect(() => {
+    if (stage !== 'spinning') return;
+    let raf = 0;
+    let lastIndex = -1;
+    const loop = () => {
+      const strip = stripRef.current;
+      const win = windowRef.current;
+      if (strip && win) {
+        try {
+          const x = new DOMMatrixReadOnly(getComputedStyle(strip).transform).m41;
+          const index = Math.floor((-x + win.clientWidth / 2) / (CARD_W + GAP));
+          if (lastIndex !== -1 && index !== lastIndex) sound.cardTick();
+          lastIndex = index;
+        } catch {
+          // Si el navegador no puede leer la posición, simplemente no suena.
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [stage]);
+
+  useEffect(() => {
+    if (stage === 'stopped') sound.cardStop();
+    if (stage === 'reveal') sound.flip();
+  }, [stage]);
 
   useLayoutEffect(() => {
     const el = windowRef.current;
@@ -98,6 +129,7 @@ export function CardDraw({
           <div className="strip-window" ref={windowRef} aria-hidden="true">
             <div
               className="strip"
+              ref={stripRef}
               style={{
                 gap: GAP,
                 transform: `translateX(${-offset}px)`,
@@ -167,6 +199,13 @@ function QuestionCard({
   else if (question.type === 'open' && judged !== null) correct = judged;
   // Se muestra la respuesta correcta al elegir o cuando se acaba el tiempo.
   const showCorrect = picked !== null || timedOut;
+
+  useEffect(() => {
+    if (correct === null) return;
+    if (timedOut) sound.timeUp();
+    else if (correct) sound.correct();
+    else sound.wrong();
+  }, [correct, timedOut]);
 
   return (
     <div className="qcard-scene">

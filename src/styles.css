@@ -96,6 +96,18 @@ mark {
   flex: none;
 }
 
+.btn-icon {
+  width: 46px;
+  padding: 0;
+}
+
+.start-sound {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 1;
+}
+
 .btn-ink {
   background: var(--ink);
   color: #fff;

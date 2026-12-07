@@ -6,6 +6,8 @@ import { Die, rollDie } from './Dice';
 import { DiceIcon, ExitIcon, SubjectIcon, TrophyIcon } from './icons';
 import type { Question } from './questions';
 import { drawFromDeck } from './questionDeck';
+import { sound } from './sound';
+import { SoundToggle } from './SoundToggle';
 import { SUBJECTS, SUBJECT_BY_ID, type SubjectId } from './subjects';
 import { initial, tokenColor } from './tokens';
 import { answerTimeLabel, type GameSetup } from './types';
@@ -70,7 +72,11 @@ export function Game({ setup, onExit }: GameProps) {
 
   // Al iluminarse un mazo, el foco va a él para poder sacarlo también con el teclado.
   useEffect(() => {
-    if (phase === 'pick') activeDeckRef.current?.focus();
+    if (phase === 'pick') {
+      activeDeckRef.current?.focus();
+      sound.deckGlow();
+    }
+    if (phase === 'finished') sound.win();
   }, [phase]);
 
   const player = players[current];
@@ -94,6 +100,7 @@ export function Game({ setup, onExit }: GameProps) {
 
     for (let f = 0; f < ROLL_FRAMES; f++) {
       setDice(Array.from({ length: DICE_COUNT }, rollDie));
+      sound.diceRattle();
       await sleep(ROLL_FRAME_MS);
       if (!alive.current) return;
     }
@@ -101,6 +108,7 @@ export function Game({ setup, onExit }: GameProps) {
     const result = Array.from({ length: DICE_COUNT }, rollDie);
     const total = result.reduce((a, b) => a + b, 0);
     setDice(result);
+    sound.diceLand();
     setMessage(`${player.name} sacó ${total}.`);
     await sleep(PAUSE_AFTER_ROLL_MS);
     if (!alive.current) return;
@@ -111,6 +119,7 @@ export function Game({ setup, onExit }: GameProps) {
     while (pos < target) {
       pos += 1;
       setPosition(pos);
+      sound.step();
       await sleep(STEP_MS);
       if (!alive.current) return;
     }
@@ -146,6 +155,7 @@ export function Game({ setup, onExit }: GameProps) {
     for (let s = 0; s < steps; s++) {
       index = (start + s) % SUBJECTS.length;
       setSpotlight(SUBJECTS[index].id);
+      sound.spot();
       const t = steps > 1 ? s / (steps - 1) : 1;
       await sleep(CHOOSE_FIRST_MS + (CHOOSE_LAST_MS - CHOOSE_FIRST_MS) * t * t);
       if (!alive.current) return null;
@@ -203,6 +213,7 @@ export function Game({ setup, onExit }: GameProps) {
     while (pos > fromPosition) {
       pos -= 1;
       setPosition(pos);
+      sound.step(true);
       await sleep(BACK_STEP_MS);
       if (!alive.current) return;
     }
@@ -238,6 +249,7 @@ export function Game({ setup, onExit }: GameProps) {
         </h1>
         <span className="badge">Grado {grade}°</span>
         <span className="badge">{answerTime === null ? 'Sin tiempo' : `Tiempo: ${answerTimeLabel(answerTime)}`}</span>
+        <SoundToggle />
         {confirmExit ? (
           <span className="exit-confirm">
             ¿Salir de la partida?
