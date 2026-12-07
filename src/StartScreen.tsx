@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { GRADES, type GameSetup, type Grade, type Player } from './types';
+import {
+  DICE_OPTIONS,
+  GRADES,
+  type DiceCount,
+  type GameSetup,
+  type Grade,
+  type Player,
+} from './types';
 
 const MIN_PLAYERS = 2;
 const MAX_NAME_LENGTH = 20;
@@ -14,6 +21,7 @@ export function StartScreen({ onStart }: StartScreenProps) {
   const [draft, setDraft] = useState('');
   const [players, setPlayers] = useState<Player[]>([]);
   const [grade, setGrade] = useState<Grade | null>(null);
+  const [diceCount, setDiceCount] = useState<DiceCount>(1);
   const [error, setError] = useState('');
 
   function addPlayer() {
@@ -38,7 +46,7 @@ export function StartScreen({ onStart }: StartScreenProps) {
 
   function handleStart() {
     if (grade === null || players.length < MIN_PLAYERS) return;
-    onStart({ players, grade });
+    onStart({ players, grade, diceCount });
   }
 
   const canStart = grade !== null && players.length >= MIN_PLAYERS;
@@ -124,6 +132,24 @@ export function StartScreen({ onStart }: StartScreenProps) {
           ))}
         </div>
         <p className="muted">Se elige una vez para toda la partida.</p>
+      </section>
+
+      <section className="card">
+        <h2>Dados</h2>
+        <div className="options" role="radiogroup" aria-label="Cantidad de dados">
+          {DICE_OPTIONS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={diceCount === n}
+              className={diceCount === n ? 'option selected' : 'option'}
+              onClick={() => setDiceCount(n)}
+            >
+              {n === 1 ? '1 dado' : '2 dados'}
+            </button>
+          ))}
+        </div>
       </section>
 
       <button className="btn btn-start" type="button" disabled={!canStart} onClick={handleStart}>
