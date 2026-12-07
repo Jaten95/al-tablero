@@ -868,3 +868,36 @@ input:focus {
     animation: none;
   }
 }
+
+/* ---------- Lanzamientos por turno y resultado ---------- */
+
+.rolls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.roll-dot {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--yellow);
+  border-radius: 50%;
+}
+
+.roll-dot.used {
+  background: var(--yellow);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.result-note {
+  font-size: 0.95rem;
+  font-weight: 600;
+}

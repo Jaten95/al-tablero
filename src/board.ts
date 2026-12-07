@@ -47,6 +47,13 @@ function buildBoard(): BoardCell[] {
 export const BOARD: readonly BoardCell[] = buildBoard();
 export const GOAL_INDEX = BOARD.length - 1;
 
+/** Para frases: "vuelves a la casilla 4", "vuelves a la salida". */
+export function positionPhrase(position: number): string {
+  if (position === 0) return 'la salida';
+  if (position === GOAL_INDEX) return 'la meta';
+  return `la casilla ${position}`;
+}
+
 export function positionLabel(position: number): string {
   if (position === 0) return 'Salida';
   if (position === GOAL_INDEX) return 'Meta';

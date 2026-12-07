@@ -18,14 +18,28 @@ const STOP_PAUSE_MS = reduceMotion ? 100 : 650;
 
 type Stage = 'spinning' | 'stopped' | 'reveal';
 
-interface CardDrawProps {
+interface Consequence {
+  /** Si acierta, ¿le queda otro lanzamiento en este turno? */
+  canRollAgain: boolean;
+  /** Casilla a la que vuelve si falla. */
+  returnLabel: string;
+}
+
+interface CardDrawProps extends Consequence {
   subject: Subject;
   playerName: string;
   question: Question;
   onFinish: (correct: boolean) => void;
 }
 
-export function CardDraw({ subject, playerName, question, onFinish }: CardDrawProps) {
+export function CardDraw({
+  subject,
+  playerName,
+  question,
+  canRollAgain,
+  returnLabel,
+  onFinish,
+}: CardDrawProps) {
   const windowRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const [stage, setStage] = useState<Stage>('spinning');
@@ -62,7 +76,13 @@ export function CardDraw({ subject, playerName, question, onFinish }: CardDrawPr
         </h2>
 
         {stage === 'reveal' ? (
-          <QuestionCard subject={subject} question={question} onFinish={onFinish} />
+          <QuestionCard
+            subject={subject}
+            question={question}
+            canRollAgain={canRollAgain}
+            returnLabel={returnLabel}
+            onFinish={onFinish}
+          />
         ) : (
           <div className="strip-window" ref={windowRef} aria-hidden="true">
             <div
@@ -107,13 +127,13 @@ function CardBack({ subject, chosen }: { subject: Subject; chosen: boolean }) {
   );
 }
 
-interface QuestionCardProps {
+interface QuestionCardProps extends Consequence {
   subject: Subject;
   question: Question;
   onFinish: (correct: boolean) => void;
 }
 
-function QuestionCard({ subject, question, onFinish }: QuestionCardProps) {
+function QuestionCard({ subject, question, canRollAgain, returnLabel, onFinish }: QuestionCardProps) {
   const [options] = useState(() =>
     question.type === 'multiple' ? shuffle([question.correct, ...question.wrong]) : [],
   );
@@ -198,13 +218,26 @@ function QuestionCard({ subject, question, onFinish }: QuestionCardProps) {
 
             {correct !== null && (
               <div className={correct ? 'result ok' : 'result bad'} role="status">
-                {correct ? '¡Correcto!' : question.type === 'multiple' ? `Era: ${question.correct}` : 'Esta vez no.'}
+                <span className="result-main">
+                  {correct
+                    ? '¡Correcto!'
+                    : question.type === 'multiple'
+                      ? `Era: ${question.correct}`
+                      : 'Esta vez no.'}
+                </span>
+                <span className="result-note">
+                  {correct
+                    ? canRollAgain
+                      ? 'Te quedas en esta casilla y lanzas otra vez.'
+                      : 'Te quedas en esta casilla. Ya usaste tus lanzamientos.'
+                    : `Vuelves a ${returnLabel}.`}
+                </span>
               </div>
             )}
 
             {correct !== null && (
               <button className="btn btn-next" type="button" autoFocus onClick={() => onFinish(correct)}>
-                Siguiente turno
+                {correct && canRollAgain ? 'Lanzar de nuevo' : correct ? 'Siguiente turno' : `Volver a ${returnLabel}`}
               </button>
             )}
           </div>

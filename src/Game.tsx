@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Board } from './Board';
-import { BOARD, GOAL_INDEX, positionLabel } from './board';
+import { BOARD, GOAL_INDEX, positionLabel, positionPhrase } from './board';
 import { CardDraw } from './CardDraw';
 import { Die, rollDie } from './Dice';
 import { getQuestions, type Question } from './questions';
@@ -20,6 +20,10 @@ const ROLL_FRAMES = reduceMotion ? 1 : 10;
 const ROLL_FRAME_MS = 70;
 const PAUSE_AFTER_ROLL_MS = reduceMotion ? 100 : 450;
 const STEP_MS = reduceMotion ? 60 : 230;
+const BACK_STEP_MS = reduceMotion ? 40 : 140;
+
+/** Lanzamientos por turno, contando el primero. Si acierta puede seguir hasta este máximo. */
+export const MAX_ROLLS_PER_TURN = 3;
 
 interface GameProps {
   setup: GameSetup;
@@ -35,6 +39,9 @@ export function Game({ setup, onExit }: GameProps) {
   const [message, setMessage] = useState(`Empieza ${players[0].name}.`);
   const [confirmExit, setConfirmExit] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
+  // Lanzamientos usados en el turno actual y casilla donde estaba antes del último lanzamiento.
+  const [rollsUsed, setRollsUsed] = useState(0);
+  const [fromPosition, setFromPosition] = useState(0);
   const alive = useRef(true);
   // Un mazo por materia: no se repite una pregunta hasta que se acaben todas.
   const decks = useRef<Partial<Record<SubjectId, Question[]>>>({});
@@ -58,8 +65,10 @@ export function Game({ setup, onExit }: GameProps) {
   const player = players[current];
 
   async function handleRoll() {
-    if (phase !== 'idle') return;
+    if (phase !== 'idle' || rollsUsed >= MAX_ROLLS_PER_TURN) return;
     setPhase('rolling');
+    setRollsUsed(rollsUsed + 1);
+    setFromPosition(positions[current]);
     setMessage(`${player.name} lanza…`);
 
     for (let f = 0; f < ROLL_FRAMES; f++) {
@@ -106,17 +115,46 @@ export function Game({ setup, onExit }: GameProps) {
     const next = (current + 1) % players.length;
     setCurrent(next);
     setQuestion(null);
+    setRollsUsed(0);
     setPhase('idle');
     setMessage(`${prefix}Turno de ${players[next].name}.`);
   }
 
-  function handleAnswered(correct: boolean) {
-    nextTurn(correct ? `${player.name} acertó. ` : `${player.name} no acertó. `);
+  const canRollAgain = rollsUsed < MAX_ROLLS_PER_TURN;
+
+  async function handleAnswered(correct: boolean) {
+    setQuestion(null);
+
+    if (correct) {
+      if (canRollAgain) {
+        setPhase('idle');
+        setMessage(
+          `${player.name} acertó y lanza otra vez (${rollsUsed + 1} de ${MAX_ROLLS_PER_TURN}).`,
+        );
+      } else {
+        nextTurn(`${player.name} acertó y usó sus ${MAX_ROLLS_PER_TURN} lanzamientos. `);
+      }
+      return;
+    }
+
+    // Falló: la ficha retrocede casilla por casilla hasta donde estaba antes de lanzar.
+    setPhase('moving');
+    let pos = positions[current];
+    while (pos > fromPosition) {
+      pos -= 1;
+      const next = pos;
+      setPositions((prev) => prev.map((p, i) => (i === current ? next : p)));
+      await sleep(BACK_STEP_MS);
+      if (!alive.current) return;
+    }
+    nextTurn(`${player.name} no acertó y volvió a ${positionPhrase(fromPosition)}. `);
   }
 
   function playAgain() {
     setPositions(players.map(() => 0));
     setCurrent(0);
+    setRollsUsed(0);
+    setQuestion(null);
     setDice(Array.from({ length: diceCount }, () => 1));
     setPhase('idle');
     setMessage(`Empieza ${players[0].name}.`);
@@ -161,13 +199,20 @@ export function Game({ setup, onExit }: GameProps) {
             ))}
           </div>
 
+          <div className="rolls" aria-label={`Lanzamientos usados: ${rollsUsed} de ${MAX_ROLLS_PER_TURN}`}>
+            <span>Lanzamientos</span>
+            {Array.from({ length: MAX_ROLLS_PER_TURN }, (_, i) => (
+              <span key={i} className={i < rollsUsed ? 'roll-dot used' : 'roll-dot'} aria-hidden="true" />
+            ))}
+          </div>
+
           <button
             className="btn btn-roll"
             type="button"
             disabled={phase !== 'idle'}
             onClick={handleRoll}
           >
-            {diceCount === 1 ? 'Lanzar dado' : 'Lanzar dados'}
+            {rollsUsed > 0 ? 'Lanzar de nuevo' : diceCount === 1 ? 'Lanzar dado' : 'Lanzar dados'}
           </button>
 
           <p className="status" aria-live="polite">
@@ -194,6 +239,8 @@ export function Game({ setup, onExit }: GameProps) {
           subject={SUBJECT_BY_ID[question.subject]}
           playerName={player.name}
           question={question}
+          canRollAgain={canRollAgain}
+          returnLabel={positionPhrase(fromPosition)}
           onFinish={handleAnswered}
         />
       )}
